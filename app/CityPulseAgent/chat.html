@@ -1,71 +1,473 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CityPulse (local)</title>
+<title>CityPulse</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
-  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
-  .sub { color: #616e7c; margin-top: 0; }
-  #log { border: 1px solid #d9e2ec; border-radius: 8px; padding: 1rem; min-height: 240px; background: #f8fafc; }
-  .msg { margin: .5rem 0; white-space: pre-wrap; }
-  .you { font-weight: 600; }
-  .err { color: #b42318; }
-  form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-  textarea { flex: 1 1 100%; min-height: 70px; padding: .5rem; font: inherit; }
-  input { flex: 1; padding: .5rem; font: inherit; }
-  button { padding: .5rem 1.2rem; font: inherit; cursor: pointer; }
+  :root {
+    --bg: #f3f6f9;
+    --panel: #ffffff;
+    --ink: #14213d;
+    --muted: #5b6b82;
+    --line: #e2e8f0;
+    --brand: #0f766e;
+    --brand-dark: #115e59;
+    --brand-soft: #e6f4f2;
+    --accent: #c2410c;
+    --err-bg: #fef2f2;
+    --err: #b42318;
+    --radius: 16px;
+    --shadow: 0 10px 30px rgba(20, 33, 61, .08);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Tahoma, "Noto Sans Arabic", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+  }
+  [dir="rtl"] body { font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro", Arial, sans-serif; }
+
+  /* Header */
+  header {
+    background: linear-gradient(120deg, var(--brand-dark), var(--brand));
+    color: #fff;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: var(--shadow);
+  }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: rgba(255,255,255,.15);
+    display: grid; place-items: center; flex: none;
+  }
+  .brand h1 { margin: 0; font-size: 1.25rem; letter-spacing: .2px; }
+  .brand p { margin: 2px 0 0; font-size: .85rem; opacity: .85; }
+  .spacer { flex: 1; }
+  .lang {
+    display: inline-flex; background: rgba(255,255,255,.15); border-radius: 999px; padding: 3px;
+  }
+  .lang button {
+    border: 0; background: transparent; color: #fff; font: inherit; font-size: .9rem;
+    padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .lang button[aria-pressed="true"] { background: #fff; color: var(--brand-dark); font-weight: 600; }
+
+  /* Layout */
+  main {
+    flex: 1; min-height: 0;
+    width: 100%; max-width: 860px; margin: 0 auto;
+    display: flex; flex-direction: column;
+    padding: 16px;
+  }
+  .chat {
+    flex: 1; min-height: 0; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+
+  /* Welcome */
+  .welcome { text-align: center; padding: 18px 8px 6px; color: var(--muted); }
+  .welcome h2 { color: var(--ink); margin: 0 0 6px; font-size: 1.2rem; }
+  .welcome p { margin: 0 auto; max-width: 520px; line-height: 1.6; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--brand-soft); color: var(--brand-dark);
+    border-radius: 999px; padding: 8px 14px; font: inherit; font-size: .9rem; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--brand); }
+
+  /* Messages */
+  .row { display: flex; }
+  .row.you { justify-content: flex-end; }
+  .bubble {
+    max-width: 78%; padding: 12px 14px; border-radius: 14px; line-height: 1.55;
+    white-space: pre-wrap; word-wrap: break-word; font-size: .97rem;
+  }
+  .you .bubble { background: var(--brand); color: #fff; border-end-end-radius: 4px; }
+  .bot .bubble { background: #f1f5f9; color: var(--ink); border-end-start-radius: 4px; }
+  .bot .bubble.error { background: var(--err-bg); color: var(--err); }
+  .bubble img { display: block; max-width: 240px; max-height: 240px; border-radius: 10px; margin-bottom: 8px; }
+  .who { font-size: .75rem; font-weight: 600; opacity: .75; margin-bottom: 4px; }
+  .typing { display: inline-flex; gap: 4px; padding: 4px 0; }
+  .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; }
+  .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* Composer */
+  .composer {
+    margin-top: 12px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px;
+  }
+  .preview {
+    display: none; align-items: center; gap: 10px;
+    padding: 6px 6px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px;
+  }
+  .preview.show { display: flex; }
+  .preview img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+  .preview .name { flex: 1; font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .input-row { display: flex; align-items: flex-end; gap: 8px; }
+  textarea {
+    flex: 1; resize: none; border: 0; outline: none; font: inherit; font-size: 1rem;
+    padding: 10px 6px; max-height: 160px; background: transparent; color: var(--ink);
+  }
+  .icon-btn {
+    width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid var(--line);
+    background: #fff; color: var(--brand-dark); cursor: pointer; display: grid; place-items: center;
+  }
+  .icon-btn:hover { border-color: var(--brand); }
+  .send {
+    height: 44px; flex: none; border: 0; border-radius: 12px; padding: 0 18px;
+    background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .send:hover { background: var(--brand-dark); }
+  .send:disabled { opacity: .55; cursor: default; }
+  [dir="rtl"] .send svg, [dir="rtl"] .flip { transform: scaleX(-1); }
+  .link-btn { border: 0; background: none; color: var(--accent); font: inherit; font-size: .85rem; cursor: pointer; }
+  .meta {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: .8rem; color: var(--muted); padding: 6px 4px 0;
+  }
+  .meta input {
+    border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; width: 140px; color: var(--ink);
+  }
+  .meta .grow { flex: 1; }
+  .new-chat { border: 0; background: none; color: var(--brand-dark); font: inherit; cursor: pointer; text-decoration: underline; }
+  .hidden-input { display: none; }
+
+  @media (max-width: 600px) {
+    header { padding: 12px 14px; }
+    .brand p { display: none; }
+    main { padding: 10px; }
+    .bubble { max-width: 90%; }
+    .send .label { display: none; }
+  }
 </style>
 </head>
 <body>
-<h1>CityPulse</h1>
-<p class="sub">Local test page. Messages go to <code>POST /invocations</code> on this server.</p>
-<div id="log"></div>
-<form id="f">
-  <textarea id="prompt" placeholder="e.g. There is a big pothole outside Al Safa school" required></textarea>
-  <input id="photo" placeholder="Photo S3 key (optional)">
-  <input id="actor" value="resident-1" placeholder="Resident ID">
-  <button id="send">Send</button>
-</form>
+<header>
+  <div class="logo" aria-hidden="true">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/>
+      <path d="M8.5 10h2l1-2 2 4 1-2h1"/>
+    </svg>
+  </div>
+  <div class="brand">
+    <h1 data-i18n="title">CityPulse</h1>
+    <p data-i18n="tagline">Report a city problem in seconds</p>
+  </div>
+  <div class="spacer"></div>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="ar" aria-pressed="false">العربية</button>
+  </div>
+</header>
+
+<main>
+  <section class="chat" id="chat" aria-live="polite">
+    <div class="welcome" id="welcome">
+      <h2 data-i18n="welcomeTitle">How can we help your neighbourhood today?</h2>
+      <p data-i18n="welcomeText">Describe the problem and where it is, or attach a photo. CityPulse will work out what it is, file a report with the municipality and tell you when to expect a fix.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+
+  <form class="composer" id="composer">
+    <div class="preview" id="preview">
+      <img id="previewImg" alt="">
+      <span class="name" id="previewName"></span>
+      <button type="button" class="link-btn" id="removePhoto" data-i18n="remove">Remove</button>
+    </div>
+    <div class="input-row">
+      <button type="button" class="icon-btn" id="attach" data-i18n-title="attach" title="Attach a photo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
+      <input type="file" id="file" class="hidden-input" accept="image/png,image/jpeg,image/webp,image/gif">
+      <textarea id="prompt" rows="1" data-i18n-placeholder="placeholder" placeholder="Describe the problem and its location..."></textarea>
+      <button type="submit" class="send" id="send">
+        <span class="label" data-i18n="send">Send</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6"/>
+        </svg>
+      </button>
+    </div>
+    <div class="meta">
+      <label for="resident" data-i18n="residentId">Resident ID</label>
+      <input id="resident" autocomplete="off">
+      <span class="grow"></span>
+      <button type="button" class="new-chat" id="newChat" data-i18n="newChat">New conversation</button>
+    </div>
+  </form>
+</main>
+
 <script>
-  const log = document.getElementById("log");
-  const sessionId = "local-" + crypto.randomUUID();
-  function add(cls, text) {
-    const div = document.createElement("div");
-    div.className = "msg " + cls;
-    div.textContent = text;
-    log.appendChild(div);
-    return div;
+(() => {
+  const STRINGS = {
+    en: {
+      title: "CityPulse",
+      tagline: "Report a city problem in seconds",
+      welcomeTitle: "How can we help your neighbourhood today?",
+      welcomeText: "Describe the problem and where it is, or attach a photo. CityPulse will work out what it is, file a report with the municipality and tell you when to expect a fix.",
+      chips: [
+        ["Pothole", "There is a pothole on "],
+        ["Broken streetlight", "A streetlight is not working at "],
+        ["Overflowing waste", "The waste bins are overflowing at "],
+        ["Water leak", "There is a water leak at "],
+        ["Check my report", "What is the status of my report "],
+      ],
+      placeholder: "Describe the problem and its location...",
+      send: "Send",
+      attach: "Attach a photo",
+      remove: "Remove",
+      residentId: "Resident ID",
+      newChat: "New conversation",
+      you: "You",
+      bot: "CityPulse",
+      photoOnly: "(photo)",
+      photoTooBig: "That photo could not be used. Please choose a JPEG, PNG, WebP or GIF image.",
+      noCredentials: "The agent isn't connected to AWS on this computer yet. Run 'aws configure' and restart the server, then try again.",
+      network: "Couldn't reach the CityPulse server. Is it still running?",
+      genericError: "Something went wrong: ",
+    },
+    ar: {
+      title: "سيتي بالس",
+      tagline: "أبلغ عن مشكلة في مدينتك خلال ثوانٍ",
+      welcomeTitle: "كيف يمكننا مساعدة حيّك اليوم؟",
+      welcomeText: "صف المشكلة وموقعها، أو أرفق صورة. سيحدد سيتي بالس نوع المشكلة، ويرفع بلاغاً إلى البلدية، ويخبرك بموعد الإصلاح المتوقع.",
+      chips: [
+        ["حفرة في الطريق", "توجد حفرة في الطريق عند "],
+        ["إنارة معطلة", "عمود إنارة لا يعمل عند "],
+        ["حاويات ممتلئة", "حاويات النفايات ممتلئة عند "],
+        ["تسرب مياه", "يوجد تسرب مياه عند "],
+        ["متابعة بلاغي", "ما حالة بلاغي رقم "],
+      ],
+      placeholder: "صف المشكلة وموقعها...",
+      send: "إرسال",
+      attach: "إرفاق صورة",
+      remove: "إزالة",
+      residentId: "رقم المقيم",
+      newChat: "محادثة جديدة",
+      you: "أنت",
+      bot: "سيتي بالس",
+      photoOnly: "(صورة)",
+      photoTooBig: "تعذر استخدام هذه الصورة. يرجى اختيار صورة بصيغة JPEG أو PNG أو WebP أو GIF.",
+      noCredentials: "الوكيل غير متصل بخدمات AWS على هذا الجهاز بعد. شغّل الأمر aws configure ثم أعد تشغيل الخادم وحاول مرة أخرى.",
+      network: "تعذر الوصول إلى خادم سيتي بالس. هل ما زال يعمل؟",
+      genericError: "حدث خطأ: ",
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const chat = $("chat"), welcome = $("welcome"), promptEl = $("prompt"), sendBtn = $("send");
+  const fileEl = $("file"), preview = $("preview"), previewImg = $("previewImg"), previewName = $("previewName");
+  const residentEl = $("resident");
+
+  let lang = localStorage.getItem("citypulse.lang") === "ar" ? "ar" : "en";
+  let sessionId = newSessionId();
+  let photo = null; // { dataUrl, name }
+  let busy = false;
+
+  residentEl.value = localStorage.getItem("citypulse.resident") || "resident-1";
+  residentEl.addEventListener("change", () => localStorage.setItem("citypulse.resident", residentEl.value.trim()));
+
+  function newSessionId() {
+    return "web-" + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
   }
-  document.getElementById("f").addEventListener("submit", async (e) => {
+
+  function t(key) { return STRINGS[lang][key]; }
+
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.title = t("title");
+    document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      el.title = t(el.dataset.i18nTitle);
+      el.setAttribute("aria-label", t(el.dataset.i18nTitle));
+    });
+    document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+    const chips = $("chips");
+    chips.replaceChildren();
+    for (const [label, text] of t("chips")) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = label;
+      b.addEventListener("click", () => { promptEl.value = text; promptEl.focus(); autoGrow(); });
+      chips.appendChild(b);
+    }
+  }
+
+  document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
+    lang = b.dataset.lang;
+    localStorage.setItem("citypulse.lang", lang);
+    applyLanguage();
+  }));
+
+  function addMessage(kind, text, imageUrl) {
+    welcome.style.display = "none";
+    const row = document.createElement("div");
+    row.className = "row " + kind;
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = kind === "you" ? t("you") : t("bot");
+    bubble.appendChild(who);
+    if (imageUrl) {
+      const img = document.createElement("img");
+      img.src = imageUrl;
+      img.alt = "";
+      bubble.appendChild(img);
+    }
+    const body = document.createElement("div");
+    body.textContent = text;
+    bubble.appendChild(body);
+    row.appendChild(bubble);
+    chat.appendChild(row);
+    chat.scrollTop = chat.scrollHeight;
+    return { bubble, body };
+  }
+
+  function addTyping() {
+    const msg = addMessage("bot", "");
+    const dots = document.createElement("span");
+    dots.className = "typing";
+    dots.append(document.createElement("span"), document.createElement("span"), document.createElement("span"));
+    msg.body.appendChild(dots);
+    return msg;
+  }
+
+  // Photos: shrink large images in the browser so they stay under the model's size limit.
+  function loadPhoto(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) return reject(new Error("type"));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("read"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("decode"));
+        img.onload = () => {
+          const max = 1600;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          if (scale === 1 && file.size < 2_500_000) return resolve(reader.result);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  $("attach").addEventListener("click", () => fileEl.click());
+  fileEl.addEventListener("change", async () => {
+    const file = fileEl.files[0];
+    fileEl.value = "";
+    if (!file) return;
+    try {
+      photo = { dataUrl: await loadPhoto(file), name: file.name };
+      previewImg.src = photo.dataUrl;
+      previewName.textContent = file.name;
+      preview.classList.add("show");
+    } catch {
+      addMessage("bot", t("photoTooBig")).bubble.classList.add("error");
+    }
+  });
+  $("removePhoto").addEventListener("click", clearPhoto);
+  function clearPhoto() {
+    photo = null;
+    preview.classList.remove("show");
+    previewImg.removeAttribute("src");
+  }
+
+  function autoGrow() {
+    promptEl.style.height = "auto";
+    promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px";
+  }
+  promptEl.addEventListener("input", autoGrow);
+  promptEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      $("composer").requestSubmit();
+    }
+  });
+
+  $("newChat").addEventListener("click", () => {
+    sessionId = newSessionId();
+    chat.replaceChildren(welcome);
+    welcome.style.display = "";
+    clearPhoto();
+  });
+
+  $("composer").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const prompt = document.getElementById("prompt").value.trim();
-    const photo = document.getElementById("photo").value.trim();
-    const body = { prompt, actor_id: document.getElementById("actor").value.trim() || "resident-1" };
-    if (photo) body.photo_key = photo;
-    add("you", "You: " + prompt);
-    document.getElementById("prompt").value = "";
-    const pending = add("", "CityPulse is thinking...");
-    const button = document.getElementById("send");
-    button.disabled = true;
+    if (busy) return;
+    const text = promptEl.value.trim();
+    if (!text && !photo) { promptEl.focus(); return; }
+
+    const sentPhoto = photo;
+    addMessage("you", text || t("photoOnly"), sentPhoto && sentPhoto.dataUrl);
+    promptEl.value = "";
+    autoGrow();
+    clearPhoto();
+
+    const payload = {
+      prompt: text,
+      actor_id: residentEl.value.trim() || "resident-1",
+      language: lang,
+    };
+    if (sentPhoto) payload.photo_base64 = sentPhoto.dataUrl;
+
+    busy = true;
+    sendBtn.disabled = true;
+    const reply = addTyping();
     try {
       const r = await fetch("/invocations", {
         method: "POST",
-        headers: { "Content-Type": "application/json",
-                   "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": sessionId },
-        body: JSON.stringify(body),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": sessionId,
+        },
+        body: JSON.stringify(payload),
       });
       const data = await r.json().catch(() => ({ error: "HTTP " + r.status }));
-      if (data.error) { pending.className = "msg err"; pending.textContent = "Error: " + data.error; }
-      else { pending.textContent = "CityPulse: " + (data.result ?? JSON.stringify(data)); }
-    } catch (err) {
-      pending.className = "msg err";
-      pending.textContent = "Error: " + err;
+      if (data.error) {
+        reply.bubble.classList.add("error");
+        reply.body.textContent = data.code === "no_credentials" || /credentials/i.test(data.error)
+          ? t("noCredentials") : t("genericError") + data.error;
+      } else {
+        reply.body.textContent = data.result || "";
+      }
+    } catch {
+      reply.bubble.classList.add("error");
+      reply.body.textContent = t("network");
     } finally {
-      button.disabled = false;
+      busy = false;
+      sendBtn.disabled = false;
+      chat.scrollTop = chat.scrollHeight;
+      promptEl.focus();
     }
   });
+
+  applyLanguage();
+  promptEl.focus();
+})();
 </script>
 </body>
 </html>

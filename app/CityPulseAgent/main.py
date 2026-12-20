@@ -6,15 +6,19 @@ a Cognito client-credentials token. For local runs without a Gateway, set
 CITYPULSE_LOCAL_TOOLS=1 and the same tool functions are called in-process.
 """
 
+import base64
+import binascii
 import contextlib
 import logging
 import os
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
 import boto3
 import requests
+from botocore.exceptions import NoCredentialsError
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 from starlette.responses import HTMLResponse
 from strands import Agent
@@ -29,6 +33,8 @@ PHOTOS_BUCKET = os.environ.get("PHOTOS_BUCKET")
 MEMORY_ID = os.environ.get("MEMORY_ID")
 MODEL_ID = os.environ.get("AGENT_MODEL_ID", "us.anthropic.claude-sonnet-4-6")
 LOCAL_TOOLS = os.environ.get("CITYPULSE_LOCAL_TOOLS") == "1"
+MAX_PHOTO_BYTES = 3_750_000  # Bedrock's limit for one image
+LANGUAGES = {"en": "English", "ar": "Arabic"}
 
 app = BedrockAgentCoreApp()
 s3 = boto3.client("s3", region_name=REGION)
@@ -43,7 +49,7 @@ Workflow, in order:
 3. File the report with submit_report, passing the resident_id and photo_key given in the request header, then call find_nearby_reports for the same category.
 4. Use check_report_status, and call escalate_report for any report whose status says it is overdue.
 5. Call send_community_alert only when there is a safety hazard. Format the message argument to include both an English warning and an Arabic translation of that exact warning.
-Always reply to the resident in the language they used. Be concise. Confirm details before taking an action."""
+Always reply to the resident in the language they used; if the request header gives a preferred_language, use that language. Be concise. Confirm details before taking an action."""
 
 
 # ---------------------------------------------------------------------------
@@ -143,19 +149,56 @@ def _image_format(data):
     return "jpeg"
 
 
-def _build_content(prompt, resident_id, photo_key):
-    # The header line gives the model the IDs submit_report needs, since it
-    # cannot see the request itself.
-    header = f"[resident_id: {resident_id}, photo_key: {photo_key or 'none'}]"
-    content = [{"text": header}, {"text": prompt}]
-    if photo_key:
+def _save_upload(image_bytes, fmt):
+    """Store an uploaded photo in the photos bucket so the report can point at it.
+    Returns the S3 key, or None when no bucket is configured or the upload fails."""
+    if not PHOTOS_BUCKET:
+        return None
+    key = f"uploads/{date.today():%Y/%m/%d}/{uuid.uuid4().hex}.{'jpg' if fmt == 'jpeg' else fmt}"
+    try:
+        s3.put_object(Bucket=PHOTOS_BUCKET, Key=key, Body=image_bytes, ContentType=f"image/{fmt}")
+        return key
+    except Exception:
+        logger.exception("Could not save the uploaded photo to S3")
+        return None
+
+
+def _decode_photo(photo_base64):
+    """Accepts plain base64 or a data URL. Returns bytes, or raises ValueError."""
+    if "," in photo_base64[:100] and photo_base64.startswith("data:"):
+        photo_base64 = photo_base64.split(",", 1)[1]
+    try:
+        data = base64.b64decode(photo_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("The photo could not be read.")
+    if len(data) > MAX_PHOTO_BYTES:
+        raise ValueError("The photo is too large (max 3.75 MB).")
+    return data
+
+
+def _build_content(prompt, resident_id, photo_key, photo_bytes=None, language=None):
+    """The header line gives the model the IDs submit_report needs, since it
+    cannot see the request itself."""
+    image_bytes = photo_bytes
+    if image_bytes is None and photo_key:
         try:
             image_bytes = s3.get_object(Bucket=PHOTOS_BUCKET, Key=photo_key)["Body"].read()
-            content.append({"image": {"format": _image_format(image_bytes),
-                                      "source": {"bytes": image_bytes}}})
         except Exception:
             logger.exception("Could not load photo %s", photo_key)
-            content.append({"text": f"[System note: the photo {photo_key} could not be loaded]"})
+
+    header = f"[resident_id: {resident_id}, photo_key: {photo_key or 'none'}"
+    if language in LANGUAGES:
+        header += f", preferred_language: {LANGUAGES[language]}"
+    header += "]"
+    content = [{"text": header}]
+    if prompt:
+        content.append({"text": prompt})
+    if image_bytes is not None:
+        content.append({"image": {"format": _image_format(image_bytes), "source": {"bytes": image_bytes}}})
+        if not prompt:
+            content.append({"text": "The resident sent this photo of a city problem."})
+    elif photo_key:
+        content.append({"text": f"[System note: the photo {photo_key} could not be loaded]"})
     return content
 
 
@@ -172,13 +215,23 @@ def _session_manager(session_id, resident_id):
 @app.entrypoint
 def handler(event, context=None):
     prompt = (event.get("prompt") or "").strip()
-    if not prompt and not event.get("photo_key"):
-        return {"error": "Send a 'prompt' and/or a 'photo_key'."}
     photo_key = event.get("photo_key")
+    photo_base64 = event.get("photo_base64")
+    if not prompt and not photo_key and not photo_base64:
+        return {"error": "Send a 'prompt' and/or a photo."}
     resident_id = event.get("actor_id") or "default_resident"
+    language = event.get("language")
     session_id = getattr(context, "session_id", None) or event.get("session_id") or str(uuid.uuid4())
 
-    content = _build_content(prompt, resident_id, photo_key)
+    photo_bytes = None
+    if photo_base64:
+        try:
+            photo_bytes = _decode_photo(photo_base64)
+        except ValueError as e:
+            return {"error": str(e)}
+        photo_key = _save_upload(photo_bytes, _image_format(photo_bytes)) or photo_key
+
+    content = _build_content(prompt, resident_id, photo_key, photo_bytes, language)
     with _tools() as tools:
         agent = Agent(
             model=BedrockModel(model_id=MODEL_ID, region_name=REGION),
@@ -187,8 +240,14 @@ def handler(event, context=None):
             session_manager=_session_manager(session_id, resident_id),
             callback_handler=None,
         )
-        result = agent(content)
-    return {"result": str(result)}
+        try:
+            result = agent(content)
+        except Exception as e:  # strands may wrap the botocore error
+            if not isinstance(e, NoCredentialsError) and "Unable to locate credentials" not in str(e):
+                raise
+            return {"error": "AWS credentials are not set up on this computer. Run 'aws configure' and restart the server.",
+                    "code": "no_credentials"}
+    return {"result": str(result).strip(), "photo_key": photo_key}
 
 
 def _chat_page(request):

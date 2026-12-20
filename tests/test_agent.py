@@ -73,7 +73,7 @@ def test_entrypoint_builds_content_with_png_photo(main, monkeypatch):
     monkeypatch.setattr(main, "Agent", FakeAgent)
     out = main.handler({"prompt": "Pothole here", "photo_key": "p/1.png", "actor_id": "r9"},
                        SimpleNamespace(session_id="s1"))
-    assert out == {"result": "Report filed."}
+    assert out == {"result": "Report filed.", "photo_key": "p/1.png"}
     c = FakeAgent.seen["content"]
     assert c[0]["text"] == "[resident_id: r9, photo_key: p/1.png]"
     assert c[2]["image"]["format"] == "png" and c[2]["image"]["source"]["bytes"] == png
@@ -85,6 +85,50 @@ def test_entrypoint_missing_photo_and_empty_prompt(main, monkeypatch):
     main.handler({"prompt": "hi", "photo_key": "missing.jpg"}, None)
     assert "could not be loaded" in FakeAgent.seen["content"][2]["text"]
     assert "error" in main.handler({"prompt": "  "}, None)
+
+
+def test_uploaded_photo_is_sent_to_model_and_saved(main, monkeypatch):
+    import base64
+    png = b"\x89PNG\r\n\x1a\n" + b"1" * 50
+    monkeypatch.setattr(main, "Agent", FakeAgent)
+    out = main.handler({"prompt": "", "photo_base64": "data:image/png;base64," + base64.b64encode(png).decode(),
+                        "actor_id": "r2", "language": "ar"}, None)
+    key = out["photo_key"]
+    assert key.startswith("uploads/") and key.endswith(".png")
+    stored = boto3.client("s3", region_name="us-west-2").get_object(Bucket="citypulse-photos", Key=key)["Body"].read()
+    assert stored == png
+    c = FakeAgent.seen["content"]
+    assert c[0]["text"] == f"[resident_id: r2, photo_key: {key}, preferred_language: Arabic]"
+    assert c[1]["image"]["format"] == "png" and c[1]["image"]["source"]["bytes"] == png
+    assert "photo" in c[2]["text"]
+
+
+def test_uploaded_photo_without_bucket(main, monkeypatch):
+    import base64
+    monkeypatch.setattr(main, "Agent", FakeAgent)
+    monkeypatch.setattr(main, "PHOTOS_BUCKET", None)
+    jpg = b"\xff\xd8\xff\xe0" + b"2" * 20
+    out = main.handler({"prompt": "Pothole", "photo_base64": base64.b64encode(jpg).decode()}, None)
+    assert out["photo_key"] is None
+    assert FakeAgent.seen["content"][2]["image"]["format"] == "jpeg"
+
+
+def test_bad_or_huge_photo_rejected(main):
+    import base64
+    assert "could not be read" in main.handler({"photo_base64": "not base64!!"}, None)["error"]
+    big = base64.b64encode(b"\xff\xd8" + b"0" * 4_000_000).decode()
+    assert "too large" in main.handler({"photo_base64": big}, None)["error"]
+
+
+def test_missing_aws_credentials_gives_clear_error(main, monkeypatch):
+    from botocore.exceptions import NoCredentialsError
+
+    class NoCredsAgent(FakeAgent):
+        def __call__(self, content):
+            raise NoCredentialsError()
+    monkeypatch.setattr(main, "Agent", NoCredsAgent)
+    out = main.handler({"prompt": "hi"}, None)
+    assert out["code"] == "no_credentials" and "aws configure" in out["error"]
 
 
 def test_image_format_sniffing(main):
@@ -127,6 +171,6 @@ def test_agentcore_server_runs_locally(main, monkeypatch):
     assert requests.get(f"{base}/ping").json()["status"].lower().startswith("healthy")
     r = requests.post(f"{base}/invocations", json={"prompt": "Broken streetlight on Al Wasl Road", "actor_id": "r1"},
                       headers={"X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": "local-session-0000000000000000001"})
-    assert r.status_code == 200 and r.json() == {"result": "Report filed."}
+    assert r.status_code == 200 and r.json()["result"] == "Report filed."
     page = requests.get(f"{base}/")
-    assert page.ok and "CityPulse" in page.text and "/invocations" in page.text
+    assert page.ok and "CityPulse" in page.text and "/invocations" in page.text and "العربية" in page.text

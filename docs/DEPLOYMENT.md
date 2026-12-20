@@ -76,4 +76,6 @@ agentcore launch --env PHOTOS_BUCKET=<bucket> --env MEMORY_ID=<memory-id>
 agentcore invoke '{"prompt": "There is a big pothole outside Al Safa school", "actor_id": "resident-1"}'
 ```
 
-Payload fields: `prompt` (text), `photo_key` (optional S3 key; JPEG, PNG, GIF or WebP), `actor_id` (resident ID, used for memory).
+Payload fields: `prompt` (text), `photo_key` (optional S3 key; JPEG, PNG, GIF or WebP) or `photo_base64` (an uploaded photo as base64 or a data URL, up to 3.75 MB; saved to `PHOTOS_BUCKET` under `uploads/` when that is set), `language` (`en` or `ar`, optional), `actor_id` (resident ID, used for memory).
+
+The runtime role also needs `s3:PutObject` on `uploads/*` in the photos bucket for uploaded photos.
