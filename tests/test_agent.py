@@ -174,3 +174,35 @@ def test_agentcore_server_runs_locally(main, monkeypatch):
     assert r.status_code == 200 and r.json()["result"] == "Report filed."
     page = requests.get(f"{base}/")
     assert page.ok and "CityPulse" in page.text and "/invocations" in page.text and "العربية" in page.text
+
+
+@pytest.mark.parametrize("prompt,photo,lang,expect", [
+    ("Big pothole outside Al Safa School", False, "en", ["Report filed", "Al Safa School", "High"]),
+    ("", True, "en", ["I looked at your photo", "pothole"]),
+    ("A streetlight is not working at Kite Beach", False, "en", ["streetlight", "Kite Beach"]),
+    ("The waste bins are overflowing at Al Barsha", False, "en", ["waste", "Al Barsha"]),
+    ("There is a water leak at ", False, "en", ["urgent", "Al Karama"]),
+    ("What is the status of my report R-261201-ABCD1234", False, "en", ["R-261201-ABCD1234", "ESCALATED"]),
+    ("hello", False, "en", ["I'm CityPulse"]),
+    ("توجد حفرة في الطريق عند مدرسة الصفا", False, "ar", ["تم تسجيل البلاغ", "عالية"]),
+    ("يوجد تسرب مياه عند ", True, "ar", ["اطّلعت على الصورة", "تسرب"]),
+    ("مرحبا", False, "ar", ["سيتي بالس"]),
+])
+def test_demo_mode_replies(main, monkeypatch, prompt, photo, lang, expect):
+    import base64
+    monkeypatch.setattr(main, "DEMO_MODE", True)
+    monkeypatch.setattr(main, "DEMO_DELAY_SECONDS", 0)
+    monkeypatch.setattr(main, "Agent", None)  # the model must not be used in demo mode
+    event = {"prompt": prompt, "language": lang}
+    if photo:
+        event["photo_base64"] = base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 10).decode()
+    out = main.handler(event, None)
+    assert out["demo"] is True
+    for text in expect:
+        assert text in out["result"], (text, out["result"])
+
+
+def test_demo_photo_is_served(main):
+    from starlette.testclient import TestClient
+    r = TestClient(main.app).get("/demo-photo.jpg")
+    assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"

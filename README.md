@@ -48,6 +48,18 @@ All resources are in `us-west-2`.
 | `escalate_report` | Sets a report's status to `ESCALATED`. |
 | `send_community_alert` | Publishes a hazard alert to the SNS topic. |
 
+## Demo mode (no AWS needed)
+
+For demos, CityPulse can answer with scripted replies instead of calling AWS. It recognises a few scenarios in English or Arabic (pothole, broken streetlight, overflowing waste, water leak, report status, and a greeting) and treats any attached photo as a pothole report.
+
+```bash
+pip install -r app/CityPulseAgent/requirements.txt
+run_demo.bat          # Windows
+./run_demo.sh         # macOS / Linux
+```
+
+Then open http://localhost:8080. Use the **Try the demo photo** button to attach the sample photo (`app/CityPulseAgent/static/demo-pothole.jpg`), or upload your own.
+
 ## Run it locally
 
 Python 3.12 or later.

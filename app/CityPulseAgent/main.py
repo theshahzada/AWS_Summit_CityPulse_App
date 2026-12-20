@@ -20,7 +20,7 @@ import boto3
 import requests
 from botocore.exceptions import NoCredentialsError
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
-from starlette.responses import HTMLResponse
+from starlette.responses import FileResponse, HTMLResponse
 from strands import Agent
 from strands.models import BedrockModel
 from strands.tools.mcp import MCPClient
@@ -33,6 +33,9 @@ PHOTOS_BUCKET = os.environ.get("PHOTOS_BUCKET")
 MEMORY_ID = os.environ.get("MEMORY_ID")
 MODEL_ID = os.environ.get("AGENT_MODEL_ID", "us.anthropic.claude-sonnet-4-6")
 LOCAL_TOOLS = os.environ.get("CITYPULSE_LOCAL_TOOLS") == "1"
+DEMO_MODE = os.environ.get("CITYPULSE_DEMO") == "1"  # scripted replies, no AWS needed
+DEMO_DELAY_SECONDS = float(os.environ.get("CITYPULSE_DEMO_DELAY", "1.2"))
+STATIC_DIR = Path(__file__).with_name("static")
 MAX_PHOTO_BYTES = 3_750_000  # Bedrock's limit for one image
 LANGUAGES = {"en": "English", "ar": "Arabic"}
 
@@ -229,6 +232,13 @@ def handler(event, context=None):
             photo_bytes = _decode_photo(photo_base64)
         except ValueError as e:
             return {"error": str(e)}
+
+    if DEMO_MODE:
+        import demo  # noqa: PLC0415
+        time.sleep(DEMO_DELAY_SECONDS)  # feel like a real agent turn
+        return {"result": demo.reply(prompt, bool(photo_bytes or photo_key), language), "demo": True}
+
+    if photo_bytes is not None:
         photo_key = _save_upload(photo_bytes, _image_format(photo_bytes)) or photo_key
 
     content = _build_content(prompt, resident_id, photo_key, photo_bytes, language)
@@ -245,17 +255,23 @@ def handler(event, context=None):
         except Exception as e:  # strands may wrap the botocore error
             if not isinstance(e, NoCredentialsError) and "Unable to locate credentials" not in str(e):
                 raise
-            return {"error": "AWS credentials are not set up on this computer. Run 'aws configure' and restart the server.",
+            return {"error": "AWS credentials are not set up on this computer. Run 'aws configure', or start the server with CITYPULSE_DEMO=1 for demo mode.",
                     "code": "no_credentials"}
     return {"result": str(result).strip(), "photo_key": photo_key}
 
 
 def _chat_page(request):
-    """Small browser page for trying the agent locally (open http://localhost:8080/)."""
+    """The CityPulse chat page (open http://localhost:8080/)."""
     return HTMLResponse((Path(__file__).with_name("chat.html")).read_text(encoding="utf-8"))
 
 
+def _demo_photo(request):
+    """Sample city-problem photo for demos."""
+    return FileResponse(STATIC_DIR / "demo-pothole.jpg", media_type="image/jpeg")
+
+
 app.add_route("/", _chat_page, methods=["GET"])
+app.add_route("/demo-photo.jpg", _demo_photo, methods=["GET"])
 
 
 if __name__ == "__main__":

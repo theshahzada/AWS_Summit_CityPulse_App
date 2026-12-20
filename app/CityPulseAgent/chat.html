@@ -83,6 +83,12 @@
     border-radius: 999px; padding: 8px 14px; font: inherit; font-size: .9rem; cursor: pointer;
   }
   .chip:hover { border-color: var(--brand); }
+  .chip-photo { background: #fff7ed; color: var(--accent); border-color: #fed7aa; }
+  .badge {
+    background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); color: #fff;
+    font-size: .75rem; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  }
+  .badge[hidden] { display: none; }
 
   /* Messages */
   .row { display: flex; }
@@ -166,6 +172,7 @@
     <p data-i18n="tagline">Report a city problem in seconds</p>
   </div>
   <div class="spacer"></div>
+  <span class="badge" id="demoBadge" data-i18n="demoBadge" hidden>Demo mode</span>
   <div class="lang" role="group" aria-label="Language">
     <button type="button" data-lang="en" aria-pressed="true">English</button>
     <button type="button" data-lang="ar" aria-pressed="false">العربية</button>
@@ -226,6 +233,8 @@
         ["Water leak", "There is a water leak at "],
         ["Check my report", "What is the status of my report "],
       ],
+      demoPhoto: "📷 Try the demo photo",
+      demoBadge: "Demo mode",
       placeholder: "Describe the problem and its location...",
       send: "Send",
       attach: "Attach a photo",
@@ -252,6 +261,8 @@
         ["تسرب مياه", "يوجد تسرب مياه عند "],
         ["متابعة بلاغي", "ما حالة بلاغي رقم "],
       ],
+      demoPhoto: "📷 جرّب صورة تجريبية",
+      demoBadge: "وضع العرض التجريبي",
       placeholder: "صف المشكلة وموقعها...",
       send: "إرسال",
       attach: "إرفاق صورة",
@@ -308,7 +319,39 @@
       b.addEventListener("click", () => { promptEl.value = text; promptEl.focus(); autoGrow(); });
       chips.appendChild(b);
     }
+    if (demoPhotoAvailable) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip chip-photo";
+      b.textContent = t("demoPhoto");
+      b.addEventListener("click", attachDemoPhoto);
+      chips.appendChild(b);
+    }
   }
+
+  let demoPhotoAvailable = false;
+  async function attachDemoPhoto() {
+    try {
+      const r = await fetch("/demo-photo.jpg");
+      if (!r.ok) throw new Error("missing");
+      const blob = await r.blob();
+      const file = new File([blob], "demo-pothole.jpg", { type: "image/jpeg" });
+      photo = { dataUrl: await loadPhoto(file), name: file.name };
+      previewImg.src = photo.dataUrl;
+      previewName.textContent = file.name;
+      preview.classList.add("show");
+      if (!promptEl.value.trim()) {
+        promptEl.value = lang === "ar" ? "حفرة كبيرة أمام مدرسة الصفا في شارع الوصل" : "Big pothole outside Al Safa School on Al Wasl Road";
+        autoGrow();
+      }
+      promptEl.focus();
+    } catch {
+      addMessage("bot", t("photoTooBig")).bubble.classList.add("error");
+    }
+  }
+  fetch("/demo-photo.jpg", { method: "HEAD" }).then((r) => {
+    if (r.ok) { demoPhotoAvailable = true; applyLanguage(); }
+  }).catch(() => {});
 
   document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
     lang = b.dataset.lang;
@@ -453,6 +496,7 @@
           ? t("noCredentials") : t("genericError") + data.error;
       } else {
         reply.body.textContent = data.result || "";
+        if (data.demo) $("demoBadge").hidden = false;
       }
     } catch {
       reply.bubble.classList.add("error");
