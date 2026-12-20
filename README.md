@@ -30,7 +30,9 @@ All resources are in `us-west-2`.
 | Path | What it is |
 | --- | --- |
 | `app/CityPulseAgent/main.py` | AgentCore Runtime entrypoint. Builds a Strands `Agent` with the CityPulse system prompt, AgentCore Memory and the Gateway tools (through an MCP client), loads the resident's photo from S3 and passes it to the model. |
+| `app/CityPulseAgent/local_tools.py` | Runs the Lambda's tools in-process, for trying the agent locally without a Gateway. |
 | `app/CityPulseAgent/requirements.txt` | Python dependencies for the agent. |
+| `tests/` | Unit and local integration tests (AWS mocked with moto). |
 | `lambda_functions/citypulse/handler.py` | One Lambda that serves all five Gateway tools, dispatched by the `bedrockAgentCoreToolName` in the client context. |
 | `lambda_functions/citypulse/tool_schema.json` | Tool definitions for the Gateway's Lambda target. |
 | `docs/DEPLOYMENT.md` | How to configure and deploy both parts. |
@@ -42,8 +44,30 @@ All resources are in `us-west-2`.
 | --- | --- |
 | `submit_report` | Looks up the resolution time for the category in the Knowledge Base, halves it and raises severity to high near a school, hospital, clinic or mosque, and writes the report to DynamoDB. |
 | `find_nearby_reports` | Geocodes the location within the UAE and returns open (`NEW` or `ESCALATED`) reports of the same category within a radius. |
-| `check_report_status` | Returns a report's status, days open and SLA. |
+| `check_report_status` | Returns a report's status, days open, SLA, due date and whether it is overdue. |
 | `escalate_report` | Sets a report's status to `ESCALATED`. |
 | `send_community_alert` | Publishes a hazard alert to the SNS topic. |
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to deploy it.
+## Run it locally
+
+Python 3.12 or later.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest                           # no AWS account needed, AWS is mocked
+```
+
+To talk to the real agent on your machine, with your AWS credentials and the resources from [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (the tools run in-process, so no Gateway is needed):
+
+```bash
+export AWS_REGION=us-west-2 CITYPULSE_LOCAL_TOOLS=1
+export PHOTOS_BUCKET=<bucket>    # optional, for photos
+cd app/CityPulseAgent
+python main.py                   # serves http://localhost:8080
+curl -X POST localhost:8080/invocations -H 'Content-Type: application/json' \
+  -d '{"prompt": "There is a big pothole outside Al Safa school", "actor_id": "resident-1"}'
+```
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to deploy it to AWS.

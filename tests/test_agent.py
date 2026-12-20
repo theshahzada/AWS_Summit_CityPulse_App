@@ -1,0 +1,130 @@
+"""Agent-side tests. The model is not called; Strands' direct tool calls run
+the real tool functions (through the same schemas as the Gateway) against moto."""
+import importlib
+import json
+import socket
+import threading
+import time
+from types import SimpleNamespace
+
+import boto3
+import pytest
+import requests
+
+from conftest import FakeGeo, FakeKB
+
+
+@pytest.fixture
+def main(aws, monkeypatch):
+    monkeypatch.setenv("CITYPULSE_LOCAL_TOOLS", "1")
+    monkeypatch.setenv("PHOTOS_BUCKET", "citypulse-photos")
+    boto3.client("s3", region_name="us-west-2").create_bucket(
+        Bucket="citypulse-photos", CreateBucketConfiguration={"LocationConstraint": "us-west-2"})
+    import local_tools
+    importlib.reload(local_tools)
+    monkeypatch.setattr(local_tools.citypulse_lambda, "geo_places", FakeGeo())
+    monkeypatch.setattr(local_tools.citypulse_lambda, "kb", FakeKB())
+    import main as m
+    importlib.reload(m)
+    return m
+
+
+def test_local_tools_match_gateway_schema(main):
+    import local_tools
+    names = sorted(t.tool_name for t in local_tools.TOOLS)
+    assert names == sorted(local_tools.citypulse_lambda.TOOLS)
+
+
+def test_agent_runs_full_flow_with_direct_tool_calls(main):
+    from strands import Agent
+    import local_tools
+    agent = Agent(tools=local_tools.TOOLS, callback_handler=None, model=main.BedrockModel(model_id="x"))
+
+    def res(r):
+        return json.loads(r["content"][0]["text"]) if "text" in r["content"][0] else r["content"][0]["json"]
+
+    filed = res(agent.tool.submit_report(category="pothole", description="Big hole", severity="high",
+                                         location="Safa Park", resident_id="r1", record_direct_tool_call=False))
+    assert filed["report_id"].startswith("R-")
+    near = res(agent.tool.find_nearby_reports(location="Al Safa School", radius_km=2, category="pothole",
+                                              record_direct_tool_call=False))
+    assert near["nearby_reports_found"] == 1
+    st = res(agent.tool.check_report_status(report_id=filed["report_id"], record_direct_tool_call=False))
+    assert st["status"] == "NEW"
+    assert res(agent.tool.escalate_report(report_id=filed["report_id"], record_direct_tool_call=False))["escalated"]
+    assert res(agent.tool.send_community_alert(location="Safa Park", radius_km=1, message="Hazard / خطر",
+                                               record_direct_tool_call=False))["sent"]
+
+
+class FakeAgent:
+    seen = {}
+
+    def __init__(self, **kwargs):
+        FakeAgent.seen = kwargs
+
+    def __call__(self, content):
+        FakeAgent.seen["content"] = content
+        return "Report filed."
+
+
+def test_entrypoint_builds_content_with_png_photo(main, monkeypatch):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    boto3.client("s3", region_name="us-west-2").put_object(Bucket="citypulse-photos", Key="p/1.png", Body=png)
+    monkeypatch.setattr(main, "Agent", FakeAgent)
+    out = main.handler({"prompt": "Pothole here", "photo_key": "p/1.png", "actor_id": "r9"},
+                       SimpleNamespace(session_id="s1"))
+    assert out == {"result": "Report filed."}
+    c = FakeAgent.seen["content"]
+    assert c[0]["text"] == "[resident_id: r9, photo_key: p/1.png]"
+    assert c[2]["image"]["format"] == "png" and c[2]["image"]["source"]["bytes"] == png
+    assert len(FakeAgent.seen["tools"]) == 5 and FakeAgent.seen["session_manager"] is None
+
+
+def test_entrypoint_missing_photo_and_empty_prompt(main, monkeypatch):
+    monkeypatch.setattr(main, "Agent", FakeAgent)
+    main.handler({"prompt": "hi", "photo_key": "missing.jpg"}, None)
+    assert "could not be loaded" in FakeAgent.seen["content"][2]["text"]
+    assert "error" in main.handler({"prompt": "  "}, None)
+
+
+def test_image_format_sniffing(main):
+    assert main._image_format(b"\xff\xd8\xff\xe0") == "jpeg"
+    assert main._image_format(b"GIF89a....") == "gif"
+    assert main._image_format(b"RIFF\x00\x00\x00\x00WEBPVP8") == "webp"
+
+
+def test_gateway_token_is_cached(main, monkeypatch):
+    for k, v in {"GATEWAY_TOKEN_URL": "https://auth.example/oauth2/token", "GATEWAY_CLIENT_ID": "cid",
+                 "GATEWAY_CLIENT_SECRET": "sec", "GATEWAY_SCOPE": "citypulse/invoke"}.items():
+        monkeypatch.setenv(k, v)
+    calls = []
+
+    def fake_post(url, data, auth, headers, timeout):
+        calls.append((url, data, auth))
+        return SimpleNamespace(raise_for_status=lambda: None,
+                               json=lambda: {"access_token": "tok", "expires_in": 3600})
+    monkeypatch.setattr(main.requests, "post", fake_post)
+    main._token.update(value=None, expires_at=0)
+    assert main._access_token() == "tok" and main._access_token() == "tok"
+    assert calls == [("https://auth.example/oauth2/token",
+                      {"grant_type": "client_credentials", "scope": "citypulse/invoke"}, ("cid", "sec"))]
+
+
+def test_agentcore_server_runs_locally(main, monkeypatch):
+    """Start the real AgentCore HTTP server and call /ping and /invocations."""
+    monkeypatch.setattr(main, "Agent", FakeAgent)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    threading.Thread(target=main.app.run, kwargs={"port": port, "host": "127.0.0.1"}, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            if requests.get(f"{base}/ping", timeout=1).ok:
+                break
+        except requests.ConnectionError:
+            time.sleep(0.1)
+    assert requests.get(f"{base}/ping").json()["status"].lower().startswith("healthy")
+    r = requests.post(f"{base}/invocations", json={"prompt": "Broken streetlight on Al Wasl Road", "actor_id": "r1"},
+                      headers={"X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": "local-session-0000000000000000001"})
+    assert r.status_code == 200 and r.json() == {"result": "Report filed."}

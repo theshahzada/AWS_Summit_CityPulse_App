@@ -5,14 +5,38 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "category": {"type": "string", "description": "Issue category, e.g. pothole, streetlight, garbage, water_leak"},
-        "description": {"type": "string", "description": "Short description of the issue"},
-        "severity": {"type": "string", "description": "low, medium or high"},
-        "location": {"type": "string", "description": "Location confirmed by the resident, e.g. 'Al Wasl Road near Safa Park'"},
-        "photo_key": {"type": "string", "description": "S3 key of the resident's photo, or 'none'"},
-        "resident_id": {"type": "string", "description": "ID of the resident filing the report"}
+        "category": {
+          "type": "string",
+          "description": "Issue category, e.g. pothole, streetlight, garbage, water_leak"
+        },
+        "description": {
+          "type": "string",
+          "description": "Short description of the issue"
+        },
+        "severity": {
+          "type": "string",
+          "description": "low, medium or high"
+        },
+        "location": {
+          "type": "string",
+          "description": "Location confirmed by the resident, e.g. 'Al Wasl Road near Safa Park'"
+        },
+        "photo_key": {
+          "type": "string",
+          "description": "S3 key of the resident's photo; omit or 'none' if there is no photo"
+        },
+        "resident_id": {
+          "type": "string",
+          "description": "ID of the resident filing the report"
+        }
       },
-      "required": ["category", "description", "severity", "location", "photo_key", "resident_id"]
+      "required": [
+        "category",
+        "description",
+        "severity",
+        "location",
+        "resident_id"
+      ]
     }
   },
   {
@@ -21,29 +45,55 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "location": {"type": "string"},
-        "radius_km": {"type": "number"},
-        "category": {"type": "string"}
+        "location": {
+          "type": "string",
+          "description": "Place in the UAE, e.g. 'Al Wasl Road near Safa Park'"
+        },
+        "radius_km": {
+          "type": "number",
+          "description": "Search or alert radius in kilometres (default 1)"
+        },
+        "category": {
+          "type": "string",
+          "description": "Issue category, same value used in submit_report"
+        }
       },
-      "required": ["location", "radius_km", "category"]
+      "required": [
+        "location",
+        "category"
+      ]
     }
   },
   {
     "name": "check_report_status",
-    "description": "Get a report's status, days open and SLA days.",
+    "description": "Get a report's status, days open, SLA, due date and whether it is overdue.",
     "inputSchema": {
       "type": "object",
-      "properties": {"report_id": {"type": "string"}},
-      "required": ["report_id"]
+      "properties": {
+        "report_id": {
+          "type": "string",
+          "description": "Report ID returned by submit_report, e.g. R-261220-1A2B3C4D"
+        }
+      },
+      "required": [
+        "report_id"
+      ]
     }
   },
   {
     "name": "escalate_report",
-    "description": "Mark a report as ESCALATED. Use only when it is past its SLA.",
+    "description": "Mark a report as ESCALATED. Use only when check_report_status says it is overdue.",
     "inputSchema": {
       "type": "object",
-      "properties": {"report_id": {"type": "string"}},
-      "required": ["report_id"]
+      "properties": {
+        "report_id": {
+          "type": "string",
+          "description": "Report ID returned by submit_report, e.g. R-261220-1A2B3C4D"
+        }
+      },
+      "required": [
+        "report_id"
+      ]
     }
   },
   {
@@ -52,11 +102,23 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "location": {"type": "string"},
-        "radius_km": {"type": "number"},
-        "message": {"type": "string"}
+        "location": {
+          "type": "string",
+          "description": "Place in the UAE, e.g. 'Al Wasl Road near Safa Park'"
+        },
+        "radius_km": {
+          "type": "number",
+          "description": "Search or alert radius in kilometres (default 1)"
+        },
+        "message": {
+          "type": "string",
+          "description": "Alert text: an English warning followed by its Arabic translation"
+        }
       },
-      "required": ["location", "radius_km", "message"]
+      "required": [
+        "location",
+        "message"
+      ]
     }
   }
 ]

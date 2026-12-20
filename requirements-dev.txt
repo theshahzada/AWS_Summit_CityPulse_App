@@ -1,0 +1,3 @@
+-r app/CityPulseAgent/requirements.txt
+pytest>=8
+moto[dynamodb,ssm,sns,s3,secretsmanager,sts]>=5
