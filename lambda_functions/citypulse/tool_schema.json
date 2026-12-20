@@ -1,0 +1,62 @@
+[
+  {
+    "name": "submit_report",
+    "description": "File a new municipal issue report. Looks up the resolution SLA in the knowledge base and stores the report.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "category": {"type": "string", "description": "Issue category, e.g. pothole, streetlight, garbage, water_leak"},
+        "description": {"type": "string", "description": "Short description of the issue"},
+        "severity": {"type": "string", "description": "low, medium or high"},
+        "location": {"type": "string", "description": "Location confirmed by the resident, e.g. 'Al Wasl Road near Safa Park'"},
+        "photo_key": {"type": "string", "description": "S3 key of the resident's photo, or 'none'"},
+        "resident_id": {"type": "string", "description": "ID of the resident filing the report"}
+      },
+      "required": ["category", "description", "severity", "location", "photo_key", "resident_id"]
+    }
+  },
+  {
+    "name": "find_nearby_reports",
+    "description": "Find open reports of the same category within a radius of a location in the UAE.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "location": {"type": "string"},
+        "radius_km": {"type": "number"},
+        "category": {"type": "string"}
+      },
+      "required": ["location", "radius_km", "category"]
+    }
+  },
+  {
+    "name": "check_report_status",
+    "description": "Get a report's status, days open and SLA days.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {"report_id": {"type": "string"}},
+      "required": ["report_id"]
+    }
+  },
+  {
+    "name": "escalate_report",
+    "description": "Mark a report as ESCALATED. Use only when it is past its SLA.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {"report_id": {"type": "string"}},
+      "required": ["report_id"]
+    }
+  },
+  {
+    "name": "send_community_alert",
+    "description": "Broadcast a safety hazard alert over SNS. The message must contain an English warning and its Arabic translation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "location": {"type": "string"},
+        "radius_km": {"type": "number"},
+        "message": {"type": "string"}
+      },
+      "required": ["location", "radius_km", "message"]
+    }
+  }
+]
