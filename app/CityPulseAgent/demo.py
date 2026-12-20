@@ -35,8 +35,12 @@ def _report_id():
     return f"R-{date.today():%y%m%d}-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
 
 
-def _due(days):
-    return (date.today() + timedelta(days=days)).strftime("%d %b %Y")
+AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+
+
+def _due(days, lang="en"):
+    d = date.today() + timedelta(days=days)
+    return f"{d.day} {AR_MONTHS[d.month - 1]} {d.year}" if lang == "ar" else d.strftime("%d %b %Y")
 
 
 def _scenario(prompt, has_photo):
@@ -74,7 +78,7 @@ def reply(prompt, has_photo=False, language="en"):
             extra = "ولأنها قريبة من مدرسة، رفعت درجة الخطورة إلى عالية وخفّضت مدة الإصلاح إلى النصف. " if near_school else ""
             return (f"{photo_ar}تبدو المشكلة حفرة عميقة في الطريق، وتشكل خطراً على السيارات والمشاة.\n\n"
                     f"✅ تم تسجيل البلاغ {rid}\n📍 الموقع: {loc}\n⚠️ الخطورة: {'عالية' if near_school else 'متوسطة'}\n"
-                    f"🗓️ الإصلاح المتوقع بحلول: {_due(days)}\n\n{extra}"
+                    f"🗓️ الإصلاح المتوقع بحلول: {_due(days, 'ar')}\n\n{extra}"
                     "وجدت بلاغاً آخر مفتوحاً عن حفرة على بعد 0.8 كم، فربطته ببلاغك لتسريع المعالجة.\n"
                     "📢 أرسلت تنبيهاً للسكان في المنطقة باللغتين العربية والإنجليزية.")
         extra = "Because it's near a school, I raised the severity to high and halved the repair time. " if near_school else ""
@@ -87,21 +91,21 @@ def reply(prompt, has_photo=False, language="en"):
     if scenario == "streetlight":
         if lang == "ar":
             return (f"{photo_ar}شكراً لإبلاغك عن عمود الإنارة المعطّل.\n\n✅ تم تسجيل البلاغ {rid}\n📍 الموقع: {loc}\n"
-                    f"⚠️ الخطورة: متوسطة\n🗓️ الإصلاح المتوقع بحلول: {_due(3)}\n\nلا توجد بلاغات مشابهة قريبة، وسيتواصل فريق الصيانة معك عند الانتهاء.")
+                    f"⚠️ الخطورة: متوسطة\n🗓️ الإصلاح المتوقع بحلول: {_due(3, 'ar')}\n\nلا توجد بلاغات مشابهة قريبة، وسيتواصل فريق الصيانة معك عند الانتهاء.")
         return (f"{photo_en}Thanks for reporting the broken streetlight.\n\n✅ Report filed: {rid}\n📍 Location: {loc}\n"
                 f"⚠️ Severity: Medium\n🗓️ Expected fix by: {_due(3)}\n\nThere are no similar reports nearby. You'll get an update when the maintenance team closes it.")
 
     if scenario == "waste":
         if lang == "ar":
             return (f"{photo_ar}تم رصد حاويات نفايات ممتلئة.\n\n✅ تم تسجيل البلاغ {rid}\n📍 الموقع: {loc}\n⚠️ الخطورة: متوسطة\n"
-                    f"🗓️ الجمع المتوقع بحلول: {_due(2)}\n\nيوجد بلاغان آخران في نفس الشارع هذا الأسبوع، لذلك طلبت إضافة الموقع إلى جدول الجمع اليومي.")
+                    f"🗓️ الجمع المتوقع بحلول: {_due(2, 'ar')}\n\nيوجد بلاغان آخران في نفس الشارع هذا الأسبوع، لذلك طلبت إضافة الموقع إلى جدول الجمع اليومي.")
         return (f"{photo_en}Got it, overflowing waste bins.\n\n✅ Report filed: {rid}\n📍 Location: {loc}\n⚠️ Severity: Medium\n"
                 f"🗓️ Expected collection by: {_due(2)}\n\nThere were 2 other reports on the same street this week, so I flagged the spot for the daily collection route.")
 
     if scenario == "water":
         if lang == "ar":
             return (f"{photo_ar}تسرب المياه يهدر المياه وقد يتلف الطريق، لذلك صنّفته عاجلاً.\n\n✅ تم تسجيل البلاغ {rid}\n📍 الموقع: {loc}\n"
-                    f"⚠️ الخطورة: عالية\n🗓️ الإصلاح المتوقع بحلول: {_due(1)}\n\n"
+                    f"⚠️ الخطورة: عالية\n🗓️ الإصلاح المتوقع بحلول: {_due(1, 'ar')}\n\n"
                     "📢 أرسلت تنبيهاً للسكان القريبين: «يرجى الحذر، يوجد تسرب مياه وأرضية زلقة في المنطقة. Caution: water leak and slippery ground in this area.»")
         return (f"{photo_en}A water leak wastes water and can damage the road, so I've marked it urgent.\n\n✅ Report filed: {rid}\n📍 Location: {loc}\n"
                 f"⚠️ Severity: High\n🗓️ Expected fix by: {_due(1)}\n\n"

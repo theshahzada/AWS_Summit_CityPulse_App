@@ -1,8 +1,48 @@
-# CityPulse
+# AWS Summit CityPulse App
 
-Built by Team 6 at the AWS Summit Dubai hackathon.
+**A bilingual (English / Arabic) AI assistant that lets Dubai residents report city problems in seconds, from a photo or a short message.**
 
-CityPulse is a municipal issue reporting assistant for Dubai Municipality. A resident sends a message, and optionally a photo, about a problem in the city (a pothole, a broken streetlight, overflowing waste). An agent running on Amazon Bedrock AgentCore works out the issue category and severity, confirms the location, files a report, looks for nearby reports of the same kind, escalates overdue reports, and sends a bilingual (English and Arabic) community alert when there is a safety hazard.
+![Team 6 receiving the 3rd place award at the AWS Summit AI Hackathon Dubai 2026](docs/images/aws-summit-dubai-award.jpg)
+
+## 🏆 3rd place, AWS Summit AI Hackathon Dubai 2026
+
+CityPulse was built by **Team 6** at the **AWS Summit AI Hackathon Dubai 2026**, held at the Dubai World Trade Centre, and won **3rd place**. The team built the agent on Amazon Bedrock AgentCore and demonstrated a resident reporting a real street hazard with a photo, in English and in Arabic.
+
+## What CityPulse does
+
+Potholes, broken streetlights, overflowing bins and water leaks are easy to spot and annoying to report. With CityPulse, a resident simply snaps a photo or types a sentence. The AI agent then:
+
+1. **Understands the problem.** It looks at the photo and the message to work out the category (pothole, streetlight, waste, water leak) and how serious it is.
+2. **Files a report with the municipality,** with a report number and an expected fix date taken from the municipality's service levels.
+3. **Prioritises vulnerable places.** Problems near schools, hospitals, clinics and mosques are raised to high severity and get half the usual repair time.
+4. **Spots duplicates.** It finds open reports of the same kind nearby, so crews can fix them in one visit.
+5. **Follows up.** Residents can ask about a report, and overdue reports are escalated automatically.
+6. **Warns the neighbourhood.** For safety hazards it sends a community alert in both English and Arabic.
+
+### Demo photo
+
+This is the sample city problem used in the demo: a deep pothole with a traffic cone on a residential street. Attach it in the app (or click **Try the demo photo**) and CityPulse recognises the pothole, files a high-severity report because it is outside a school, links a nearby duplicate and alerts residents.
+
+![Demo photo: a pothole with a traffic cone on a Dubai street](app/CityPulseAgent/static/demo-pothole.jpg)
+
+### The app
+
+| English | العربية |
+| --- | --- |
+| ![CityPulse chat in English](docs/images/chat-english.png) | ![CityPulse chat in Arabic](docs/images/chat-arabic.png) |
+
+## Quick start: run the demo
+
+The demo needs no AWS account. It uses ready-made answers for a pothole, broken streetlight, overflowing waste, water leak, report status and a greeting, in English or Arabic.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements-dev.txt
+run_demo.bat                       # Windows  (macOS/Linux: ./run_demo.sh)
+```
+
+Then open http://localhost:8080, switch between **English** and **العربية**, and attach a photo or click **Try the demo photo**.
 
 ## How it fits together
 
@@ -48,19 +88,7 @@ All resources are in `us-west-2`.
 | `escalate_report` | Sets a report's status to `ESCALATED`. |
 | `send_community_alert` | Publishes a hazard alert to the SNS topic. |
 
-## Demo mode (no AWS needed)
-
-For demos, CityPulse can answer with scripted replies instead of calling AWS. It recognises a few scenarios in English or Arabic (pothole, broken streetlight, overflowing waste, water leak, report status, and a greeting) and treats any attached photo as a pothole report.
-
-```bash
-pip install -r app/CityPulseAgent/requirements.txt
-run_demo.bat          # Windows
-./run_demo.sh         # macOS / Linux
-```
-
-Then open http://localhost:8080. Use the **Try the demo photo** button to attach the sample photo (`app/CityPulseAgent/static/demo-pothole.jpg`), or upload your own.
-
-## Run it locally
+## Run it with AWS
 
 Python 3.12 or later.
 
