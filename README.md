@@ -59,13 +59,13 @@ pip install -r requirements-dev.txt
 pytest                           # no AWS account needed, AWS is mocked
 ```
 
-To talk to the real agent on your machine, with your AWS credentials and the resources from [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (the tools run in-process, so no Gateway is needed):
+Open http://localhost:8080 for a small chat page, or call the API directly as below. To talk to the real agent on your machine, with your AWS credentials and the resources from [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (the tools run in-process, so no Gateway is needed):
 
 ```bash
 export AWS_REGION=us-west-2 CITYPULSE_LOCAL_TOOLS=1
 export PHOTOS_BUCKET=<bucket>    # optional, for photos
 cd app/CityPulseAgent
-python main.py                   # serves http://localhost:8080
+python main.py                   # open http://localhost:8080 in your browser
 curl -X POST localhost:8080/invocations -H 'Content-Type: application/json' \
   -d '{"prompt": "There is a big pothole outside Al Safa school", "actor_id": "resident-1"}'
 ```

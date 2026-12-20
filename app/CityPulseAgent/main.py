@@ -11,10 +11,12 @@ import logging
 import os
 import time
 import uuid
+from pathlib import Path
 
 import boto3
 import requests
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
+from starlette.responses import HTMLResponse
 from strands import Agent
 from strands.models import BedrockModel
 from strands.tools.mcp import MCPClient
@@ -187,6 +189,14 @@ def handler(event, context=None):
         )
         result = agent(content)
     return {"result": str(result)}
+
+
+def _chat_page(request):
+    """Small browser page for trying the agent locally (open http://localhost:8080/)."""
+    return HTMLResponse((Path(__file__).with_name("chat.html")).read_text(encoding="utf-8"))
+
+
+app.add_route("/", _chat_page, methods=["GET"])
 
 
 if __name__ == "__main__":

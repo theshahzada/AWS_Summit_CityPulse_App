@@ -128,3 +128,5 @@ def test_agentcore_server_runs_locally(main, monkeypatch):
     r = requests.post(f"{base}/invocations", json={"prompt": "Broken streetlight on Al Wasl Road", "actor_id": "r1"},
                       headers={"X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": "local-session-0000000000000000001"})
     assert r.status_code == 200 and r.json() == {"result": "Report filed."}
+    page = requests.get(f"{base}/")
+    assert page.ok and "CityPulse" in page.text and "/invocations" in page.text

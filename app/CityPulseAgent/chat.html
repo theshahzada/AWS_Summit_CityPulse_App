@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CityPulse (local)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+  .sub { color: #616e7c; margin-top: 0; }
+  #log { border: 1px solid #d9e2ec; border-radius: 8px; padding: 1rem; min-height: 240px; background: #f8fafc; }
+  .msg { margin: .5rem 0; white-space: pre-wrap; }
+  .you { font-weight: 600; }
+  .err { color: #b42318; }
+  form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  textarea { flex: 1 1 100%; min-height: 70px; padding: .5rem; font: inherit; }
+  input { flex: 1; padding: .5rem; font: inherit; }
+  button { padding: .5rem 1.2rem; font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>CityPulse</h1>
+<p class="sub">Local test page. Messages go to <code>POST /invocations</code> on this server.</p>
+<div id="log"></div>
+<form id="f">
+  <textarea id="prompt" placeholder="e.g. There is a big pothole outside Al Safa school" required></textarea>
+  <input id="photo" placeholder="Photo S3 key (optional)">
+  <input id="actor" value="resident-1" placeholder="Resident ID">
+  <button id="send">Send</button>
+</form>
+<script>
+  const log = document.getElementById("log");
+  const sessionId = "local-" + crypto.randomUUID();
+  function add(cls, text) {
+    const div = document.createElement("div");
+    div.className = "msg " + cls;
+    div.textContent = text;
+    log.appendChild(div);
+    return div;
+  }
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const prompt = document.getElementById("prompt").value.trim();
+    const photo = document.getElementById("photo").value.trim();
+    const body = { prompt, actor_id: document.getElementById("actor").value.trim() || "resident-1" };
+    if (photo) body.photo_key = photo;
+    add("you", "You: " + prompt);
+    document.getElementById("prompt").value = "";
+    const pending = add("", "CityPulse is thinking...");
+    const button = document.getElementById("send");
+    button.disabled = true;
+    try {
+      const r = await fetch("/invocations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json",
+                   "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id": sessionId },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({ error: "HTTP " + r.status }));
+      if (data.error) { pending.className = "msg err"; pending.textContent = "Error: " + data.error; }
+      else { pending.textContent = "CityPulse: " + (data.result ?? JSON.stringify(data)); }
+    } catch (err) {
+      pending.className = "msg err";
+      pending.textContent = "Error: " + err;
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
